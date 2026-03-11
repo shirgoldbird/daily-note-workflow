@@ -1,0 +1,36 @@
+{
+  "_comment": "Configuration file for daily-note workflow. Customize these values for your setup.",
+  "version": "1.0.0",
+  "user": {
+    "name": "Your Name",
+    "role": "Your Role",
+    "team": "Your Team",
+    "slack_username": "your.username",
+    "slack_display_name": "Your Display Name"
+  },
+  "calendars": {
+    "personal_calendars_to_skip": [
+      "Personal Calendar Name 1",
+      "Personal Calendar Name 2",
+      "Holiday Calendar",
+      "Birthdays"
+    ],
+    "work_calendars_to_include": [
+      "work.email@company.com",
+      "Team Calendar",
+      "Department Calendar"
+    ]
+  },
+  "paths": {
+    "vault_root": "/path/to/your/obsidian/vault",
+    "daily_notes_path": "Daily Notes/{{year}}/{{month}}-{{month_name}}/{{date}}-{{day_name}}.md",
+    "meetings_path": "Meetings",
+    "projects_path": "Projects",
+    "template_path": "./Extras/Templates/Template, Daily Note.md"
+  },
+  "features": {
+    "use_slack": true,
+    "bring_forward_tasks": true,
+    "extract_meeting_tasks": true
+  }
+}

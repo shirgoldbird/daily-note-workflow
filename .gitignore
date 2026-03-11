@@ -1,0 +1,21 @@
+# User-specific configuration
+config.json.local
+
+# System files
+.DS_Store
+._*
+
+# Editor files
+.vscode/
+.idea/
+
+# Backup files
+*.backup
+*~
+
+# Log files
+*.log
+
+# Test files
+test/
+temp/
