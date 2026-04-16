@@ -49,9 +49,9 @@ Calculate yesterday's date in YYYY-MM-DD format based on today's date.
 ### Step 2: Search Slack Messages
 
 Use the Slack MCP server to search for messages from the configured user from yesterday:
-- Use `conversations_search_messages`
-- **RECOMMENDED**: Use user ID from config `user.slack_user_id` with `filter_users_from` (more reliable than @mentions)
-- Alternative: `filter_users_from: "[username]"` or `"@[display_name]"` from config
+- Search for messages authored by the configured user from yesterday
+- **RECOMMENDED**: Use user ID from config `user.slack_user_id` for filtering (more reliable than @mentions)
+- Alternative: filter by username or display name from config
 - Use `filter_date_on` or `filter_date_during` for yesterday's date
 - Set `limit: 100` to capture all activity
 
@@ -77,10 +77,10 @@ Use the Slack MCP server to search for messages from the configured user from ye
 
 **When you do fetch threads:**
 1. **Cap at 4 thread fetches max** — even on very busy days
-2. **Batch all fetches in parallel**: Call `conversations_replies` for ALL needed threads in a single response (multiple tool calls in one message). Do NOT fetch sequentially.
+2. **Batch all fetches in parallel**: Fetch ALL needed threads in a single response (multiple tool calls in one message). Do NOT fetch sequentially.
 3. **Skip group DM threads (mpdm-*)**: Group DM messages usually contain enough context in the message text itself. Do not fetch threads from mpdm channels.
 4. **Skip DM channels by ID**: DM channel IDs (starting with `U` or `D`) often fail with `channel_not_found`. The original message text is usually sufficient.
-5. **Fetch only the parent**: When you need context, use `conversations_replies` with `limit: "1"` to get just the parent message, not the entire thread.
+5. **Fetch only the parent**: When you need context, fetch thread replies with a limit of 1 to get just the parent message, not the entire thread.
 
 ### Step 4: Identify Completed Work
 

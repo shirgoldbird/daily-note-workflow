@@ -33,7 +33,7 @@ This command scans your recent Slack DMs for messages containing potential actio
 
 2. **Search for recent DM messages directed at you**
    Use the Slack MCP server:
-   - Use `conversations_search_messages`
+   - Search for messages using the Slack integration
    - **RECOMMENDED**: Use user ID from config for reliable filtering
    - Search for messages mentioning you in DMs
    - Filter: last 7-14 days (configurable with `filter_date_after`)
