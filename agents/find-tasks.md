@@ -40,20 +40,33 @@ You may receive:
    - Maintain the priority from Slack (high/medium/low mapped to 🔺/🔼/blank)
 
 1. **Find starting date and time:**
-   - Read the CLAUDE.md file in the vault root
-   - Look for "Last processed meeting notes" field (format: "YYYY-MM-DD HH:MM")
-   - If found, start finding tasks from that date+time onwards (INCLUSIVE)
+   - Read the CLAUDE.md file and look for the "Last processed meeting notes" field (format: "YYYY-MM-DD HH:MM")
+   - If found, start finding tasks from that date+time onwards (INCLUSIVE - include the last processed date)
+   - Check meeting notes from the last processed date onwards, filtering by time if available
    - If not found, ask the user what date to start from
 
-2. **Find NEW meeting notes since last run:** (if `features.extract_meeting_tasks` is true)
-   - **CRITICAL: For meeting notes, ONLY extract tasks from NEW meetings created AFTER the last processed timestamp**
-   - **DO NOT re-process old meetings that were merely edited**
-   - Filter by meeting date in the filename
-   - Example: If last processed is "2025-12-23 18:45", only process meetings dated 2025-12-24 or later
-   - Use bash to filter by date comparison
+2. **Find meeting notes that need action extraction:** (if `features.extract_meeting_tasks` is true)
+   - **CRITICAL: A meeting needs processing if `actions_extracted` is `false` OR if the field is entirely absent**
+   - Many meetings (especially auto-generated ones) are created WITHOUT the `actions_extracted` field. These are unprocessed and MUST be checked.
+   - Use this two-step approach to find ALL unprocessed meetings:
+     ```bash
+     # Step 1: Find meetings explicitly marked false
+     grep -rl "actions_extracted: false" Meetings/ 2>/dev/null | sort
+
+     # Step 2: Find meetings MISSING the field entirely (from last processed date onward)
+     # For each meeting file in the date range, check if actions_extracted exists in frontmatter
+     for f in $(find Meetings/ -name "*.md" -newer "REFERENCE_FILE" 2>/dev/null | sort); do
+       if ! head -20 "$f" | grep -q "actions_extracted"; then
+         echo "$f"
+       fi
+     done
+     ```
+   - **BOTH sets of files need processing** - combine the results
+   - Use the "Last processed meeting notes" timestamp from CLAUDE.md to determine the date range
+   - After extracting tasks, add `actions_extracted: true` to the frontmatter (insert it if absent, change false→true if present)
 
 3. **Extract action items with discernment:** (if enabled)
-   - **ONLY read NEW meeting notes found in step 2**
+   - **ONLY read meeting notes found in step 2** (where `actions_extracted` is false or absent)
    - Identify concrete action items, todos, or tasks mentioned
    - **CRITICAL: Only include tasks that belong to the configured user**
    - **EXCLUDE tasks explicitly assigned to others** (e.g., "Person X to do Y")
@@ -64,13 +77,21 @@ You may receive:
      - Role-related work based on user.role (e.g., PM: strategy, roadmap, research)
    - Determine which project each action relates to based on content
    - Assign priority: 🔺 for high priority, 🔼 for medium, leave blank for low/unknown
+   - **AFTER extracting tasks from a meeting, mark it as processed:**
+     - If `actions_extracted: false` exists: change it to `actions_extracted: true`
+     - If `actions_extracted` field is ABSENT: insert `actions_extracted: true` into the frontmatter (after the last existing field, before the closing `---`)
+     - This prevents re-processing the same meeting in future runs
 
 4. **Check for duplicates:**
    - **CRITICAL: Before proposing any task, check if it already exists**
    - **ONLY read project files that are relevant** to the tasks you found
    - Review existing tasks in those specific project files
-   - Look for tasks that are substantially the same, already completed, or in the task list
+   - Look for tasks that are:
+     - Substantially the same action, even if worded differently
+     - Already completed (marked with ✅)
+     - Already in the task list (open or closed)
    - **DO NOT propose duplicate tasks**
+   - If a similar task exists but this one adds new information, note this in your proposal
 
 5. **Check for new project needs:**
    - If action items don't fit into existing projects, identify potential new projects
@@ -82,11 +103,15 @@ You may receive:
 
    When bringing forward tasks from daily notes:
    1. **FIRST: Run `date +"%Y-%m-%d-%A"` to get TODAY's ACTUAL date and day name**
+      - This date is what you will use for ALL operations
+      - Do NOT use dates from conversation context or previous messages
+      - TODAY means the date from this bash command, nothing else
    2. **Find ALL incomplete tasks from ALL past daily notes up to TODAY**
       - Check CLAUDE.md for "Last processed daily notes" timestamp
       - Find all daily notes from that timestamp up to (but NOT including) today
       - Extract ALL incomplete tasks (not marked with ✅ or [x])
       - **CRITICAL: Bring forward EVERY incomplete task, not just some of them**
+      - Do not filter or skip any incomplete tasks unless they are duplicates
    3. **Create or update TODAY's daily note** (using the date from step 1)
       - If today's note doesn't exist, create it using the template from config
       - **CRITICAL: Use the EXACT date and day name from the bash date command**
@@ -122,17 +147,21 @@ Return a structured JSON object with the following format:
 
 **CRITICAL:**
 - Use CONTINUOUS letter labels (A, B, C, D, E, etc.) across ALL sections
-- DO NOT restart lettering for each section
+- DO NOT restart lettering for each section - continue from where the previous section ended
+- This ensures the user can reference tasks unambiguously (e.g., "skip G" means exactly one task)
 - DO NOT write to any files - just return the data structure
 - The calling command will handle file writes and user approval
 
 ## Example Task Format
 ```
-- [ ] 🔺 Schedule Q4 alignment meeting with customizations team [[2025-10-28 Custom Rules API Sync]] #project/customization
+- [ ] 🔺 Schedule Q4 alignment meeting with customizations team [[2025-10-28 Custom Rules API Sync]] #project/customization ➕ 2025-10-28
 ```
 
+**CRITICAL: All tasks MUST include an Obsidian Tasks created date** using the format `➕ YYYY-MM-DD` at the end of the line (after hashtags). Use today's date for new tasks. For carryover tasks that already have a `➕` date, preserve the original date.
+
 ## Important Reminders
-- DO NOT write to any files - just return the organized tasks
+- DO NOT write to project files or daily notes - just return the organized tasks (the orchestrator handles that)
+- DO update meeting note frontmatter: mark `actions_extracted: true` after extracting tasks from each meeting
 - Check existing tasks in relevant project files before proposing any task
 - Exclude tasks assigned to other people
 - Work silently and return the complete data structure

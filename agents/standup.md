@@ -22,16 +22,16 @@ You will receive:
 
 ## Processing Instructions
 
-### Step 1: Find Last Working Day
+### Step 1: Determine Last Working Day
 
 **CRITICAL: "Yesterday" means last working day, not literally yesterday**
 
-1. Use Google Workspace MCP (`mcp__google-workspace__get_events`) to check recent days for work calendar events
-   - Query each work calendar from config for the past 7 days
-   - Set `time_min` and `time_max` to scan day-by-day or in a range
-2. Find the most recent date (within last 7 days) that had work meetings
-3. That date is the "last working day"
-4. If no events found in past 7 days, use literally yesterday: `date -v-1d +"%Y-%m-%d"`
+1. Check the slack_data.yesterday_date to see what date was analyzed
+2. Look at that date's day of week:
+   - If today is Monday and slack_data.yesterday_date is Sunday, the last working day is Friday (2 days before)
+   - If today is Tuesday-Friday and slack_data.yesterday_date is the day before, use that date
+   - Otherwise, use the slack_data.yesterday_date as the last working day
+3. This is the date you'll use to read the daily note and generate the summary
 
 ### Step 2: Read Last Working Day's Daily Note
 
@@ -122,6 +122,60 @@ LAST_WORKING_DAY_NAME: DayName
 
 Example:
 ```
+LAST_WORKING_DAY_DATE: 2025-12-19
+LAST_WORKING_DAY_NAME: Friday
+```
+
+## Example Input
+
+```json
+{
+  "slack_data": {
+    "yesterday_date": "2025-12-16",
+    "completed_work": [
+      {
+        "summary": "Posted recap and recording from Friday's demo session",
+        "evidence": "Message at 15:05:28 in #team-channel with recording link",
+        "channel": "#team-channel"
+      },
+      {
+        "summary": "Created GitHub issue #196 to track API docs request",
+        "evidence": "Message at 18:59:22",
+        "channel": "#engineering"
+      },
+      {
+        "summary": "Set up 5 customer interviews via scheduling tool for research",
+        "evidence": "Message at 17:19:40",
+        "channel": "#product"
+      }
+    ],
+    "statistics": {
+      "total_messages": 38,
+      "channels_active": ["#team-channel", "#product", "#engineering"],
+      "top_topics": ["Customer research", "Roadmap planning"]
+    }
+  },
+  "yesterday_date": "2025-12-16"
+}
+```
+
+## Example Output
+
+**Example 1: Last working day was literally yesterday (Tuesday)**
+```
+### Yesterday
+- Posted demo session recap with recordings for multiple team demos
+- Set up 5 customer interviews focused on onboarding and feature discovery
+- Created tracking issue #196 for API docs request (resolution expected next week)
+```
+
+**Example 2: Last working day was Friday (today is Monday)**
+```
+### Friday
+- Completed Q1 Project Breakdown and Review sessions with team leads
+- Participated in API Redesign workflow session
+- Coordinated with Field Team on customer feedback and Ops team on operational topics
+
 LAST_WORKING_DAY_DATE: 2025-12-19
 LAST_WORKING_DAY_NAME: Friday
 ```

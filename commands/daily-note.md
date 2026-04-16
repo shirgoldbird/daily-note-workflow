@@ -40,7 +40,7 @@ In that case:
    - Use Task tool with subagent_type="general-purpose" and pass the agent instructions
    - Agent will:
      - Search for Slack messages from configured user from yesterday
-     - Gather thread context for better understanding
+     - Gather thread context for better understanding (using context-on-demand approach)
      - Identify completed work with evidence
      - Extract potential new tasks
      - Return JSON with completed_work, potential_tasks, and statistics
@@ -53,7 +53,7 @@ In that case:
      - slack_data: JSON output from slack-activity agent (if available)
      - yesterday_date: Date in YYYY-MM-DD format
    - Agent will:
-     - Find last working day by checking calendar for work events (not literally yesterday)
+     - Find last working day using weekday logic from slack_data
      - Read last working day's daily note for completed tasks
      - Combine with Slack completed work (if available)
      - Generate 2-3 bullet "Yesterday" summary
@@ -97,6 +97,7 @@ In that case:
      - 'Daily notes: bring forward all'
      - 'Daily notes: bring forward all except G'
      - 'New project Foo: approve and add all tasks'"
+   - **CRITICAL: Tasks not mentioned by the user are APPROVED BY DEFAULT and should be added**
    - **STOP HERE and wait for user approval**
 
 ### Phase 2: Write Everything to Files (After User Approval)
@@ -108,7 +109,8 @@ In that case:
 
 2. **Add approved tasks to project files**
    - Use Edit tool to add tasks to existing project files in Projects/ directory
-   - Format: `- [ ] Task description [[YYYY-MM-DD Meeting Name]] #project/hashtag`
+   - Format: `- [ ] 🔺 Task description [[YYYY-MM-DD Meeting Name]] #project/hashtag ➕ YYYY-MM-DD`
+   - **CRITICAL: All tasks MUST include an Obsidian Tasks created date** using `➕ YYYY-MM-DD` (today's date) at the end of the line
    - Ensure each task has the project hashtag and backlink to source
 
 3. **Update Project Dashboard** (if exists)
@@ -166,9 +168,12 @@ In that case:
      ```
 
 5. **Add approved daily tasks to today's daily note**
-   - Add tasks under "📅 Daily Tasks" section
-   - Format: `- [ ] Task description [[YYYY-MM-DD-DayName]]`
+   - Add carryover tasks (brought forward from previous daily notes) under the "### Bonus" subsection of the daily tasks section
+   - Format: `- [ ] Task description [[YYYY-MM-DD-DayName]] ➕ YYYY-MM-DD`
+   - **CRITICAL: All tasks MUST include an Obsidian Tasks created date** using `➕ YYYY-MM-DD` at the end of the line
+   - **Carryover tasks keep their original created date** — if the task already has a `➕` date, preserve it. Only use today's date for brand-new tasks.
    - **REMOVE each task from its original daily note** (delete the line entirely)
+   - Do NOT place carryover tasks under "### Top 3" — that section is for the user to fill manually
 
 6. **Update CLAUDE.md timestamps**
    - Get current timestamp with: `date +"%Y-%m-%d %H:%M"`
@@ -176,7 +181,19 @@ In that case:
    - Update "Last processed meeting notes" field to: "YYYY-MM-DD HH:MM"
    - Update "Last processed daily notes" field to current date and time: "YYYY-MM-DD HH:MM"
 
-7. **Confirm completion**
+7. **Offer weekly cleanup (first working day of the week only)**
+   - Check if today is the first working day of the week:
+     - Monday = always first working day
+     - Tuesday = first working day only if Monday was a holiday/OOO (check if Monday's daily note exists; if not, Tuesday is first working day)
+   - **If it IS the first working day of the week:**
+     - After confirming daily note completion, ask: "It's the first day of the week. Want me to run the weekly task & project cleanup audit?"
+     - If user says yes, read `.claude/agents/weekly-cleanup.md` and launch a general-purpose agent with those instructions
+     - Present the agent's report to the user for review
+     - For each section, ask what to do (mark done, cancel, icebox, rewrite, etc.)
+     - Execute approved changes
+   - **If it is NOT the first working day:** skip this step entirely
+
+8. **Confirm completion**
    - **ONLY AFTER all files are updated:** Confirm completion to user with summary
 
 ## Important Notes
@@ -201,4 +218,4 @@ Execute now:
 4. Present tasks to user and wait for approval
 5. After approval, write everything to files (Phase 2)
 
-**Note:** Launch daily-briefing first. If Slack is enabled, launch slack-activity. Once those complete, launch standup and find-tasks agents (they may need slack-activity output if available).
+**Note:** Launch daily-briefing and slack-activity agents first in parallel. Once slack-activity completes, launch standup and find-tasks agents (they need slack-activity output if available).

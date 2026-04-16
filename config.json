@@ -1,12 +1,14 @@
 {
   "_comment": "Configuration file for daily-note workflow. Customize these values for your setup.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "user": {
     "name": "Your Name",
     "role": "Your Role",
     "team": "Your Team",
+    "email": "your.email@company.com",
     "slack_username": "your.username",
-    "slack_display_name": "Your Display Name"
+    "slack_display_name": "Your Display Name",
+    "slack_user_id": "UXXXXXXXXXX"
   },
   "calendars": {
     "personal_calendars_to_skip": [

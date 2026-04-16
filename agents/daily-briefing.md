@@ -18,37 +18,61 @@ Generate a calendar briefing for today only with the following requirements:
 **Read configuration from `.claude/daily-note-workflow/config.json` for:**
 - `calendars.personal_calendars_to_skip`: List of personal calendar names to filter out
 - `calendars.work_calendars_to_include`: List of work calendar names/IDs to include
+- `user.email`: User's email address for calendar queries and RSVP matching
 
 ## Calendar Data
 
 ### Fetch Events with Google Workspace MCP
 
-**CRITICAL: Use the Google Workspace MCP server for calendar events and RSVP status**
+**CRITICAL: Use the Google Workspace MCP server for calendar events**
 
-1. **First, list available calendars** using `mcp__google-workspace__list_calendars` to discover calendar IDs
-2. **Then, fetch today's events** using `mcp__google-workspace__get_events`:
-   - Set `time_min` to today's date at midnight (ISO 8601, e.g., `2026-03-10T00:00:00`)
-   - Set `time_max` to today's date at end of day (e.g., `2026-03-10T23:59:59`)
-   - Query each work calendar from config by `calendar_id`
-   - Key fields from Google Calendar API:
-     - `summary`: Event title
-     - `start.dateTime` / `start.date`: Start time (ISO format)
-     - `end.dateTime` / `end.date`: End time (ISO format)
-     - `organizer`: Meeting organizer
-     - `attendees`: List of attendees with `responseStatus`
-     - `description`: Event description/notes
-     - `recurringEventId`: Present if event is recurring
-     - `status`: Event status
+**Step 1: Discover Work Calendars**
+
+Use `mcp__google-workspace__list_calendars` to get all available calendars:
+- `user_google_email`: Read from `user.email` in config
+- Identify calendar IDs for work calendars (match against `calendars.work_calendars_to_include`)
+- Cache these IDs for event queries
+
+**Step 2: Fetch Events from Each Work Calendar**
+
+For each work calendar, use `mcp__google-workspace__get_events`:
+- `user_google_email`: Read from `user.email` in config
+- `calendar_id`: The calendar ID from Step 1 (use `"primary"` for main work calendar)
+- `time_min`: Today's date in RFC3339 format (e.g., `"2026-03-10T00:00:00Z"` or just `"2026-03-10"`)
+- `time_max`: Tomorrow's date in RFC3339 format (e.g., `"2026-03-11T00:00:00Z"` or just `"2026-03-11"`) — this is EXCLUSIVE
+- `detailed`: `true` (required for attendee response status and description)
+- `max_results`: `50`
+
+**IMPORTANT**: Query the primary calendar first — it contains events you're invited to across all calendars. Then query shared/team calendars separately for team-wide events that may not appear on primary.
+
+**Step 3: Filter by RSVP Status**
+
+Since Google Workspace MCP doesn't filter by response status server-side:
+1. With `detailed: true`, each event includes attendees with their `responseStatus`
+2. Find the attendee matching the user's email from config
+3. **Include** events where your responseStatus is `"accepted"`
+4. **Exclude** events where your responseStatus is `"declined"`, `"tentative"`, or `"needsAction"`
+5. Events where you are the organizer and there are no attendees (personal calendar blocks) — apply blocker title filter below
+
+**RSVP emoji:**
+- ✓ for accepted events (all events that pass the filter)
+
+**Key field mappings (Google Workspace MCP):**
+- `summary`: Event title
+- `start` / `end`: Start and end times (RFC3339 format)
+- `description`: Event notes/description (with `detailed: true`)
+- `attendees`: Array of attendee objects with `email`, `responseStatus`, `organizer`, `optional` fields (with `detailed: true`)
+- `location`: Meeting location
+- `htmlLink`: Link to the event
 
 **Time format:**
-- Parse start and end times from ISO 8601 format
-- Extract and format as "HH:MM - HH:MM" (e.g., "09:30 - 10:00")
+- Parse start and end times from RFC3339 format
+- Convert to user's local time (use `date` command to determine current timezone)
+- Format as "HH:MM - HH:MM" (e.g., "14:00 - 15:00")
 
-**RSVP status:**
-- Check the user's entry in `attendees` array for `responseStatus`
-- ✓ for "accepted" or if user is the `organizer`
-- ❓ for "tentative"
-- DO NOT LIST meetings where user's `responseStatus` is "declined"
+**All-day events:**
+- Google Calendar uses `date` (date-only, no time) for all-day events vs `dateTime` for timed events
+- Skip all-day events unless they indicate OOO
 
 ### Filter Events
 
@@ -58,17 +82,17 @@ Generate a calendar briefing for today only with the following requirements:
 
 **Include calendars from config:**
 - Read `calendars.work_calendars_to_include` from config.json
-- Include events from these calendars
+- After discovering calendars with `list_calendars`, match calendar summaries/names against these lists
 
 ## Formatting Rules
 
 ### Meeting Display
 
 **Skip these meetings entirely:**
-- User RSVP status "declined"
+- Events you declined/tentative/haven't responded to (filtered in Step 3 above)
 - Blocker titles: "busy", "travel", "[Do Not Book]"
 - Personal on work calendar: patterns like "Name - Class", "Name - Travel", "Dr Appt"
-- All-day events (events with `start.date` instead of `start.dateTime`) unless OOO
+- All-day events (events with `date` instead of `dateTime`) unless OOO
 - Calendar is in the personal/holiday filter list
 
 ### Context & Prep
@@ -78,7 +102,7 @@ For **recurring meetings**:
 - Surface any action items from the previous meeting as reminders: `‼️ [action item from last meeting]`
 
 For **non-recurring small group meetings** (≤5 attendees, not DL invites):
-- Check attendees array length ≤ 5
+- Check attendee count from the `attendees` array (with `detailed: true`)
 - Search vault for meeting context in:
   - Recent daily notes (last 7 days)
   - Meeting notes with attendee names
@@ -99,10 +123,10 @@ For **meetings with specific prep** in meeting notes:
 ## Search Strategy
 
 ### Extracting Attendee Information
-- Google Calendar API provides full attendees list with email and responseStatus
-- Extract names from attendee emails or meeting title
-- For meetings without clear names, search for previous iterations in meetings directory
-- Look at organizer field for clues about who's involved
+- With `detailed: true`, Google Workspace MCP provides full attendee list with emails and response statuses
+- Extract names from attendee emails (e.g., `first.last@company.com` → "First")
+- Also check meeting title for name clues (e.g., "Alice / Bob")
+- Use organizer field from attendee data for meeting owner context
 
 ### Searching for Context
 1. Search recent daily notes
@@ -112,17 +136,21 @@ For **meetings with specific prep** in meeting notes:
 
 ### Google Workspace MCP Usage
 
-**List calendars:**
-Use `mcp__google-workspace__list_calendars` to discover calendar IDs
+**Discover calendars:**
+Use `mcp__google-workspace__list_calendars` with:
+- `user_google_email`: Read from config `user.email`
 
-**Fetch today's events:**
+**Fetch today's events (per calendar):**
 Use `mcp__google-workspace__get_events` with:
-- `calendar_id`: Calendar ID from list_calendars or config
-- `time_min`: Today's date at start of day (ISO 8601)
-- `time_max`: Today's date at end of day (ISO 8601)
+- `user_google_email`: Read from config `user.email`
+- `calendar_id`: Calendar ID from list_calendars (or "primary")
+- `time_min`: Today's date (YYYY-MM-DD or RFC3339)
+- `time_max`: Tomorrow's date (YYYY-MM-DD or RFC3339) — exclusive boundary
+- `detailed`: true (for attendees, description, response status)
+- `max_results`: 50
 
 **IMPORTANT: Never include personal events**
-- Filter out calendars from config.json personal_calendars_to_skip
+- Filter out calendars from config.json `calendars.personal_calendars_to_skip`
 - Do NOT include a "### Personal" section
 - Default: Skip personal section entirely
 
